@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="MP3 파일 한 개를 원하는 지점에서 두 개로 나누는 브라우저 기반 도구" />
+  <title>MP3 두조각</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6fb;
+      --panel: #ffffff;
+      --text: #172033;
+      --muted: #667085;
+      --line: #dfe4ee;
+      --primary: #5b5bd6;
+      --primary-dark: #4444b8;
+      --danger: #c4324a;
+      --success: #157f5b;
+      --shadow: 0 18px 55px rgba(23, 32, 51, .10);
+      font-family: Pretendard, "Noto Sans KR", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 5%, rgba(91,91,214,.12), transparent 26rem),
+        radial-gradient(circle at 90% 80%, rgba(59,191,152,.12), transparent 24rem),
+        var(--bg);
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .wrap { width: min(920px, calc(100% - 32px)); margin: 0 auto; padding: 52px 0 44px; }
+    header { text-align: center; margin-bottom: 28px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 900; font-size: 17px; }
+    .logo { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; color:#fff; background:linear-gradient(135deg,#7373ef,#4a4ab7); box-shadow:0 8px 20px rgba(91,91,214,.28); }
+    h1 { margin: 20px 0 10px; font-size: clamp(30px, 6vw, 50px); line-height: 1.12; letter-spacing: -.045em; }
+    .lead { margin: 0 auto; max-width: 620px; color: var(--muted); line-height: 1.7; }
+    .card { background: rgba(255,255,255,.94); border: 1px solid rgba(255,255,255,.9); border-radius: 24px; padding: clamp(20px,4vw,36px); box-shadow: var(--shadow); backdrop-filter: blur(10px); }
+    .drop {
+      border: 2px dashed #c8cfdd; border-radius: 18px; min-height: 210px; padding: 28px;
+      display: grid; place-items: center; text-align: center; transition: .2s ease; background: #fafbfe;
+    }
+    .drop.drag { border-color: var(--primary); background: #f1f1ff; transform: translateY(-2px); }
+    .drop-icon { font-size: 42px; margin-bottom: 10px; }
+    .drop strong { display:block; font-size: 20px; margin-bottom: 7px; }
+    .drop p { margin:0 0 18px; color:var(--muted); font-size:14px; }
+    .btn { border: 0; border-radius: 12px; padding: 12px 17px; font-weight: 800; transition: .18s ease; }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn:disabled { cursor:not-allowed; opacity:.48; }
+    .btn-primary { color:#fff; background:var(--primary); box-shadow:0 8px 20px rgba(91,91,214,.22); }
+    .btn-primary:hover:not(:disabled) { background:var(--primary-dark); }
+    .btn-secondary { color:var(--text); background:#eef1f7; }
+    .btn-ghost { color:var(--primary); background:#efefff; }
+    #fileInput { display:none; }
+    .editor { display:none; }
+    .file-head { display:flex; justify-content:space-between; gap:18px; align-items:flex-start; padding-bottom:22px; border-bottom:1px solid var(--line); }
+    .file-title { min-width:0; }
+    .file-title strong { display:block; font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .meta { color:var(--muted); font-size:14px; margin-top:6px; }
+    audio { width:100%; margin:22px 0 18px; }
+    .section-title { font-weight:900; margin:24px 0 12px; }
+    .range-wrap { padding:18px; background:#f7f8fc; border-radius:16px; }
+    input[type="range"] { width:100%; accent-color: var(--primary); }
+    .range-labels { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin-top:4px; }
+    .time-row { display:grid; grid-template-columns: repeat(3,1fr) auto; gap:10px; align-items:end; margin-top:14px; }
+    label span { display:block; color:var(--muted); font-size:12px; margin:0 0 6px 2px; }
+    .time-input { width:100%; border:1px solid var(--line); border-radius:11px; padding:12px; text-align:center; outline:none; background:#fff; }
+    .time-input:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(91,91,214,.12); }
+    .preview-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px; }
+    .preview { border:1px solid var(--line); border-radius:14px; padding:15px; background:#fff; }
+    .preview small { color:var(--muted); }
+    .preview strong { display:block; margin-top:6px; }
+    .action { margin-top:22px; width:100%; padding:15px; font-size:16px; }
+    .progress { display:none; margin-top:18px; }
+    .progress-track { height:10px; background:#e8ebf2; border-radius:999px; overflow:hidden; }
+    .progress-bar { height:100%; width:0%; background:linear-gradient(90deg,#5b5bd6,#7676ef); transition:width .2s; }
+    .status { margin-top:9px; color:var(--muted); font-size:14px; }
+    .error { display:none; color:var(--danger); margin-top:14px; padding:12px 14px; background:#fff0f2; border-radius:12px; font-size:14px; }
+    .result { display:none; margin-top:22px; padding-top:22px; border-top:1px solid var(--line); }
+    .result h2 { margin:0 0 14px; font-size:20px; }
+    .downloads { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .download-card { padding:16px; border:1px solid var(--line); border-radius:14px; background:#fbfcfe; }
+    .download-card strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:10px; }
+    .download-card a { display:block; text-align:center; text-decoration:none; }
+    .privacy { margin:18px 4px 0; text-align:center; color:var(--muted); font-size:13px; line-height:1.6; }
+    footer { text-align:center; color:var(--muted); font-size:12px; margin-top:24px; }
+    @media (max-width: 640px) {
+      .wrap { padding-top:32px; }
+      .file-head { display:block; }
+      .file-head button { margin-top:14px; }
+      .time-row { grid-template-columns:repeat(3,1fr); }
+      .time-row button { grid-column:1 / -1; }
+      .preview-grid, .downloads { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand"><span class="logo">✂</span> MP3 두조각</div>
+      <h1>MP3 파일을<br>간편하게 두 개로 나누세요</h1>
+      <p class="lead">파일은 서버로 전송되지 않습니다. 브라우저 안에서 직접 처리한 뒤 결과 파일을 내려받을 수 있습니다.</p>
+    </header>
+
+    <section class="card">
+      <div id="uploader" class="drop" tabindex="0" role="button" aria-label="MP3 파일 업로드">
+        <div>
+          <div class="drop-icon">🎵</div>
+          <strong>MP3 파일을 여기에 놓으세요</strong>
+          <p>또는 아래 버튼을 눌러 파일을 선택하세요 · 최대 권장 용량 1GB</p>
+          <button id="selectBtn" class="btn btn-primary" type="button">파일 선택</button>
+          <input id="fileInput" type="file" accept=".mp3,audio/mpeg">
+        </div>
+      </div>
+
+      <div id="editor" class="editor">
+        <div class="file-head">
+          <div class="file-title">
+            <strong id="fileName">파일명.mp3</strong>
+            <div id="fileMeta" class="meta">재생 시간 · 파일 크기</div>
+          </div>
+          <button id="resetBtn" class="btn btn-secondary" type="button">다른 파일</button>
+        </div>
+
+        <audio id="audio" controls preload="metadata"></audio>
+
+        <div class="section-title">분할 지점</div>
+        <div class="range-wrap">
+          <input id="splitRange" type="range" min="1" max="100" step="0.01" value="50" aria-label="분할 지점">
+          <div class="range-labels"><span>00:00:00</span><span id="totalLabel">00:00:00</span></div>
+
+          <div class="time-row">
+            <label><span>시간</span><input id="hours" class="time-input" type="number" min="0" value="0"></label>
+            <label><span>분</span><input id="minutes" class="time-input" type="number" min="0" max="59" value="0"></label>
+            <label><span>초</span><input id="seconds" class="time-input" type="number" min="0" max="59" step="0.01" value="0"></label>
+            <button id="halfBtn" class="btn btn-ghost" type="button">정확히 절반</button>
+          </div>
+
+          <div class="preview-grid">
+            <div class="preview"><small>첫 번째 파일</small><strong id="part1Time">00:00:00 ~ 00:00:00</strong></div>
+            <div class="preview"><small>두 번째 파일</small><strong id="part2Time">00:00:00 ~ 00:00:00</strong></div>
+          </div>
+        </div>
+
+        <button id="splitBtn" class="btn btn-primary action" type="button">MP3를 2개로 나누기</button>
+
+        <div id="progress" class="progress">
+          <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+          <div id="status" class="status">처리 엔진을 준비하고 있습니다.</div>
+        </div>
+        <div id="error" class="error" role="alert"></div>
+
+        <div id="result" class="result">
+          <h2>분할이 완료되었습니다</h2>
+          <div class="downloads">
+            <div class="download-card">
+              <strong id="part1Name">part1.mp3</strong>
+              <a id="download1" class="btn btn-secondary" download>첫 번째 파일 다운로드</a>
+            </div>
+            <div class="download-card">
+              <strong id="part2Name">part2.mp3</strong>
+              <a id="download2" class="btn btn-secondary" download>두 번째 파일 다운로드</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="privacy">🔒 오디오 파일은 서버로 전송되지 않고 사용자의 기기 안에서만 처리됩니다. 외부 변환 엔진도 사용하지 않습니다.</p>
+    </section>
+    <footer>MP3 두조각 · 브라우저 기반 오디오 분할 도구</footer>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const uploader = $("uploader"), editor = $("editor"), fileInput = $("fileInput");
+    const audio = $("audio"), splitRange = $("splitRange");
+    const hours = $("hours"), minutes = $("minutes"), seconds = $("seconds");
+    const splitBtn = $("splitBtn"), progress = $("progress"), progressBar = $("progressBar");
+    const status = $("status"), errorBox = $("error"), result = $("result");
+
+    let sourceFile = null;
+    let duration = 0;
+    let audioUrl = null;
+    let outputUrls = [];
+
+    const formatTime = (value) => {
+      const total = Math.max(0, Number(value) || 0);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = Math.floor(total % 60);
+      return [h, m, s].map(v => String(v).padStart(2, "0")).join(":");
+    };
+
+    const humanSize = (bytes) => {
+      const units = ["B", "KB", "MB", "GB"];
+      let n = bytes, i = 0;
+      while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+      return `${n.toFixed(i ? 1 : 0)} ${units[i]}`;
+    };
+
+    const safeBaseName = (name) => {
+      const base = name.replace(/\.[^.]+$/, "").trim() || "audio";
+      return base.replace(/[\/:*?"<>|]+/g, "_");
+    };
+
+    const currentSplit = () => Math.min(duration - 0.05, Math.max(0.05, Number(splitRange.value)));
+
+    function setError(message = "") {
+      errorBox.textContent = message;
+      errorBox.style.display = message ? "block" : "none";
+    }
+
+    function updateFromRange() {
+      if (!duration) return;
+      const value = currentSplit();
+      hours.value = Math.floor(value / 3600);
+      minutes.value = Math.floor((value % 3600) / 60);
+      seconds.value = (value % 60).toFixed(2).replace(/\.00$/, "");
+      updatePreview(value);
+    }
+
+    function updateFromInputs() {
+      if (!duration) return;
+      let value = (Number(hours.value) || 0) * 3600 + (Number(minutes.value) || 0) * 60 + (Number(seconds.value) || 0);
+      value = Math.min(duration - 0.05, Math.max(0.05, value));
+      splitRange.value = value;
+      updatePreview(value);
+    }
+
+    function updatePreview(value = currentSplit()) {
+      $("part1Time").textContent = `00:00:00 ~ ${formatTime(value)}`;
+      $("part2Time").textContent = `${formatTime(value)} ~ ${formatTime(duration)}`;
+      setError("");
+      result.style.display = "none";
+    }
+
+    async function chooseFile(file) {
+      setError("");
+      if (!file || (!file.name.toLowerCase().endsWith(".mp3") && file.type !== "audio/mpeg")) {
+        setError("MP3 파일만 선택할 수 있습니다.");
+        return;
+      }
+      if (file.size > 1024 * 1024 * 1024) {
+        setError("현재 버전은 1GB 이하의 MP3 파일을 권장합니다.");
+        return;
+      }
+
+      resetOutputs();
+      sourceFile = file;
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = URL.createObjectURL(file);
+      audio.src = audioUrl;
+
+      audio.onloadedmetadata = () => {
+        duration = audio.duration;
+        if (!Number.isFinite(duration) || duration <= 0.1) {
+          setError("재생 시간을 확인할 수 없는 MP3 파일입니다.");
+          return;
+        }
+        uploader.style.display = "none";
+        editor.style.display = "block";
+        $("fileName").textContent = file.name;
+        $("fileMeta").textContent = `${formatTime(duration)} · ${humanSize(file.size)}`;
+        $("totalLabel").textContent = formatTime(duration);
+        splitRange.max = Math.max(0.05, duration - 0.05);
+        splitRange.min = 0.05;
+        splitRange.value = duration / 2;
+        updateFromRange();
+      };
+      audio.onerror = () => setError("손상되었거나 브라우저에서 읽을 수 없는 MP3 파일입니다.");
+    }
+
+    function synchsafeToInt(a, b, c, d) {
+      return ((a & 0x7f) << 21) | ((b & 0x7f) << 14) | ((c & 0x7f) << 7) | (d & 0x7f);
+    }
+
+    function id3v2Length(bytes) {
+      if (bytes.length >= 10 && bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+        const size = synchsafeToInt(bytes[6], bytes[7], bytes[8], bytes[9]);
+        const footer = (bytes[5] & 0x10) ? 10 : 0;
+        return 10 + size + footer;
+      }
+      return 0;
+    }
+
+    const BITRATES = {
+      "1-1": [0,32,64,96,128,160,192,224,256,288,320,352,384,416,448],
+      "1-2": [0,32,48,56,64,80,96,112,128,160,192,224,256,320,384],
+      "1-3": [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],
+      "2-1": [0,32,48,56,64,80,96,112,128,144,160,176,192,224,256],
+      "2-2": [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160],
+      "2-3": [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160]
+    };
+
+    const SAMPLE_RATES = {
+      3: [44100, 48000, 32000], // MPEG 1
+      2: [22050, 24000, 16000], // MPEG 2
+      0: [11025, 12000, 8000]   // MPEG 2.5
+    };
+
+    function parseFrameHeader(bytes, p) {
+      if (p + 4 > bytes.length || bytes[p] !== 0xff || (bytes[p + 1] & 0xe0) !== 0xe0) return null;
+
+      const versionBits = (bytes[p + 1] >> 3) & 0x03;
+      const layerBits = (bytes[p + 1] >> 1) & 0x03;
+      const bitrateIndex = (bytes[p + 2] >> 4) & 0x0f;
+      const sampleIndex = (bytes[p + 2] >> 2) & 0x03;
+      const padding = (bytes[p + 2] >> 1) & 0x01;
+
+      if (versionBits === 1 || layerBits === 0 || bitrateIndex === 0 || bitrateIndex === 15 || sampleIndex === 3) return null;
+
+      const versionGroup = versionBits === 3 ? 1 : 2;
+      const layer = 4 - layerBits;
+      const bitrate = BITRATES[`${versionGroup}-${layer}`]?.[bitrateIndex];
+      const sampleRate = SAMPLE_RATES[versionBits]?.[sampleIndex];
+      if (!bitrate || !sampleRate) return null;
+
+      let samplesPerFrame, frameLength;
+      if (layer === 1) {
+        samplesPerFrame = 384;
+        frameLength = Math.floor((12 * bitrate * 1000 / sampleRate + padding) * 4);
+      } else if (layer === 2) {
+        samplesPerFrame = 1152;
+        frameLength = Math.floor(144 * bitrate * 1000 / sampleRate + padding);
+      } else {
+        samplesPerFrame = versionBits === 3 ? 1152 : 576;
+        frameLength = Math.floor((versionBits === 3 ? 144 : 72) * bitrate * 1000 / sampleRate + padding);
+      }
+
+      if (frameLength < 4) return null;
+      return { frameLength, seconds: samplesPerFrame / sampleRate };
+    }
+
+    async function findSplitOffset(file, targetSeconds) {
+      status.textContent = "MP3 프레임을 분석하고 있습니다.";
+      progressBar.style.width = "3%";
+
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      const tagLength = id3v2Length(bytes);
+      let p = tagLength;
+      let elapsed = 0;
+      let frames = 0;
+      let lastProgress = 0;
+
+      while (p + 4 <= bytes.length) {
+        const frame = parseFrameHeader(bytes, p);
+        if (!frame || p + frame.frameLength > bytes.length) {
+          p++;
+          continue;
+        }
+
+        if (elapsed + frame.seconds >= targetSeconds) {
+          return { offset: p, tagLength, actualSeconds: elapsed };
+        }
+
+        elapsed += frame.seconds;
+        p += frame.frameLength;
+        frames++;
+
+        if ((frames & 2047) === 0) {
+          const pct = Math.min(94, 3 + Math.round((p / bytes.length) * 91));
+          if (pct !== lastProgress) {
+            progressBar.style.width = `${pct}%`;
+            status.textContent = `MP3 프레임을 분석하고 있습니다. ${pct}%`;
+            lastProgress = pct;
+            await new Promise(resolve => setTimeout(resolve, 0));
+          }
+        }
+      }
+
+      throw new Error("유효한 MP3 프레임 또는 분할 지점을 찾지 못했습니다.");
+    }
+
+    function resetOutputs() {
+      outputUrls.forEach(URL.revokeObjectURL);
+      outputUrls = [];
+      result.style.display = "none";
+      progress.style.display = "none";
+      progressBar.style.width = "0%";
+    }
+
+    async function splitMp3() {
+      if (!sourceFile || !duration) return;
+      const splitAt = currentSplit();
+      if (splitAt <= 0 || splitAt >= duration) {
+        setError("분할 지점은 파일의 시작과 끝 사이로 설정해 주세요.");
+        return;
+      }
+
+      setError("");
+      resetOutputs();
+      progress.style.display = "block";
+      splitBtn.disabled = true;
+
+      try {
+        const { offset, tagLength, actualSeconds } = await findSplitOffset(sourceFile, splitAt);
+
+        status.textContent = "결과 파일을 만들고 있습니다.";
+        progressBar.style.width = "96%";
+
+        // 첫 파일은 원본 시작부터 분할 프레임 직전까지 유지합니다.
+        const firstBlob = sourceFile.slice(0, offset, "audio/mpeg");
+
+        // 두 번째 파일에도 원본 ID3v2 태그를 붙여 제목/앨범 정보가 유지되도록 합니다.
+        const secondParts = [];
+        if (tagLength > 0) secondParts.push(sourceFile.slice(0, tagLength));
+        secondParts.push(sourceFile.slice(offset));
+        const secondBlob = new Blob(secondParts, { type: "audio/mpeg" });
+
+        const url1 = URL.createObjectURL(firstBlob);
+        const url2 = URL.createObjectURL(secondBlob);
+        outputUrls = [url1, url2];
+
+        const base = safeBaseName(sourceFile.name);
+        const name1 = `${base}_part1.mp3`;
+        const name2 = `${base}_part2.mp3`;
+
+        $("part1Name").textContent = name1;
+        $("part2Name").textContent = name2;
+        $("download1").href = url1;
+        $("download2").href = url2;
+        $("download1").download = name1;
+        $("download2").download = name2;
+
+        progressBar.style.width = "100%";
+        const difference = Math.abs(actualSeconds - splitAt);
+        status.textContent = difference > 0.1
+          ? `완료되었습니다. MP3 프레임 경계에 맞춰 ${formatTime(actualSeconds)} 부근에서 분할했습니다.`
+          : "완료되었습니다. 아래에서 두 파일을 내려받으세요.";
+        result.style.display = "block";
+      } catch (error) {
+        console.error(error);
+        setError(`MP3 처리 중 오류가 발생했습니다: ${error?.message || "알 수 없는 오류"}`);
+        status.textContent = "처리에 실패했습니다.";
+      } finally {
+        splitBtn.disabled = false;
+      }
+    }
+
+    function resetAll() {
+      sourceFile = null;
+      duration = 0;
+      fileInput.value = "";
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = null;
+      resetOutputs();
+      editor.style.display = "none";
+      uploader.style.display = "grid";
+      setError("");
+    }
+
+    $("selectBtn").addEventListener("click", (e) => { e.stopPropagation(); fileInput.click(); });
+    uploader.addEventListener("click", () => fileInput.click());
+    uploader.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); });
+    fileInput.addEventListener("change", () => chooseFile(fileInput.files[0]));
+    ["dragenter", "dragover"].forEach(type => uploader.addEventListener(type, e => { e.preventDefault(); uploader.classList.add("drag"); }));
+    ["dragleave", "drop"].forEach(type => uploader.addEventListener(type, e => { e.preventDefault(); uploader.classList.remove("drag"); }));
+    uploader.addEventListener("drop", e => chooseFile(e.dataTransfer.files[0]));
+
+    splitRange.addEventListener("input", updateFromRange);
+    [hours, minutes, seconds].forEach(el => el.addEventListener("input", updateFromInputs));
+    $("halfBtn").addEventListener("click", () => { splitRange.value = duration / 2; updateFromRange(); });
+    $("resetBtn").addEventListener("click", resetAll);
+    splitBtn.addEventListener("click", splitMp3);
+    window.addEventListener("beforeunload", () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      outputUrls.forEach(URL.revokeObjectURL);
+    });
+  </script>
+</body>
+</html>
